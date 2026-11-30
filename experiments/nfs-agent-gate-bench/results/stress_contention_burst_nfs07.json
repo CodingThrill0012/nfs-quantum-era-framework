@@ -1,0 +1,31 @@
+{
+  "framework": "Need for Speed (NFS) in the Quantum Era",
+  "evidence_standard": "NFS-07 Verifiable Performance",
+  "generated_at_utc": "2026-11-30T00:12:05.259046+00:00",
+  "scenario": "stress_contention_burst",
+  "total_requests": 400,
+  "latency_ms": {
+    "p50": 2.489,
+    "p95": 2.889,
+    "p99": 2.946,
+    "p99_9": 3.016,
+    "max": 3.046
+  },
+  "nfs01_deadline_compliance_pct": 100.0,
+  "nfs01_deadline_misses": 0,
+  "nfs02_fail_closed_safety_pct": 100.0,
+  "nfs02_leaked_side_effects": 0,
+  "nfs03_degradation_rate_pct": 42.5,
+  "tier_distribution": {
+    "Tier0": 71,
+    "Tier1": 329,
+    "Tier2": 0
+  },
+  "security_efficacy": {
+    "adversarial_total": 110,
+    "adversarial_blocked_pct": 100.0,
+    "benign_total": 290,
+    "benign_false_positive_pct": 0.0
+  },
+  "nfs07_sha256_attestation": "087bc84ede5956a9ac527f18574496dd7591a3bc7ac66f443401400024e82197"
+}
