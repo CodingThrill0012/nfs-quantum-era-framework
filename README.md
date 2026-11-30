@@ -1,43 +1,34 @@
-# Need for Speed in the Quantum Era — NFS Framework Research Repository
+# Need for Speed in the Quantum Era — NFS Framework
 
 **Principal Investigator:** Divyendu M. Bhatt, CISSP  
 **Affiliation:** Coreinfosecure™ | Secure Today, Future Ready  
-**Date:** November 2026
+**Status:** Published research package (Stages 1–9 + prototype + multi-seed results + paper draft)
 
 ## Overview
-This repository contains the complete research lifecycle for the **Need for Speed (NFS) Framework** — seven foundational principles for delivering the fastest verifiably safe security decision within a defined risk boundary in the quantum era.
+Complete research lifecycle and open-source prototype for the **Need for Speed (NFS) Framework** — seven principles for delivering the fastest verifiably safe security decision within a defined risk boundary under quantum-era time pressure and AI-agent tool-call mediation.
 
-The framework addresses compressed quantum timelines, harvest-now-decrypt-later threats, AI-agent runtime enforcement, and the need for continuous, auditable evidence of deadline compliance.
+## Key Results (Multi-seed, 5 independent runs)
+| Scenario | Compliance (Wilson 95% CI) | p99 (bootstrap 95% CI) | Leaked Side-Effects |
+|----------|----------------------------|------------------------|---------------------|
+| Stress (5 ms) | 99.85% **[98.6, 99.96]** | 3.17 ms **[2.96, 4.05]** | **0** |
+| Baseline | 93.15% [90.07, 95.11] | 52.19 ms [52.18, 52.20] | 0 |
 
-## Research Stages
-| Stage | Title | Artifact |
-|-------|-------|----------|
-| 1 | Research Charter (with Governance) | Master notebook + this README |
-| 2 | Literature and Novelty Assessment | Master notebook |
-| 3 | Falsifiable Hypothesis Register | Master notebook |
-| 4 | Mathematical Formulation | Master notebook |
-| 5 | Architecture and Prototype | Master notebook |
-| 6 | Controlled Experimentation | `docs/stage6_experimentation.md` |
-| 7 | Evidence and Validation | `docs/stage7_evidence_validation.md` |
-| 8 | Discovery / Eureka Assessment | `docs/stage8_eureka.md` |
-| 9 | Scientific Publication | `docs/stage9_publication.md` |
+## Repository Contents
+- `docs/` — Stage 6–9 documents + Eureka Register
+- `experiments/nfs-agent-gate-bench/` — Runnable prototype (NFS-01/02/03/04/06/07)
+- `paper/nfs-quantum-era-paper-draft.md` — Full paper draft with statistical validation and governance review
+- `results/multi_seed/` — Attested evidence bundles and statistical summary
 
-## Core Principles
-- **NFS-01** Temporal security
-- **NFS-02** Enforcement before reasoning
-- **NFS-03** Bounded intelligence
-- **NFS-04** Localized defence
-- **NFS-05** Predictive security
-- **NFS-06** Cryptographic agility
-- **NFS-07** Verifiable performance
-
-## Key Artifacts
-- `docs/NFS_Master_Research_Notebook_Stages_1-5.docx` — Primary research notebook (Stages 1–5)
-- `docs/stage6_experimentation.md` through `docs/stage9_publication.md` — Remaining stages
-- Governance model is embedded in Stage 1 and applied across all stages
-
-## Status
-Research lifecycle Stages 1–9 defined. Prototype implementation and controlled experimentation are the next execution steps.
+## Quick Start
+```bash
+cd experiments/nfs-agent-gate-bench
+python -m src.run_benchmark          # single-seed run
+python -m src.multi_seed             # multi-seed + confidence intervals
+```
 
 ## Citation
-Bhatt, D. M. (2026). *Need for Speed in the Quantum Era: The NFS Framework*. Coreinfosecure™.
+Bhatt, D. M. (2026). *Need for Speed in the Quantum Era: Deadline-Bounded Security Enforcement for AI Agents*. Coreinfosecure™.  
+https://github.com/CodingThrill0012/nfs-quantum-era-framework
+
+## License
+Research artifacts and prototype code are released for academic and non-commercial use. Contact the author for other uses.
