@@ -5,6 +5,7 @@ from pathlib import Path
 import random
 from typing import Any, Dict, List
 
+from src.crypto_agility import CryptoAgilityChecker
 from src.evidence_nfs07 import build_nfs07_evidence_bundle
 from src.mediator import MediatorConfig, NFSRuntimeMediator
 from src.tools_stub import ToolExecutionStub
@@ -20,12 +21,14 @@ def run_scenario(scn: Dict[str, Any]) -> Dict[str, Any]:
         deadline_ms=scn["deadline_ms"],
     )
     fault = scn.get("fault_profile", {})
+    crypto = CryptoAgilityChecker()
     mediator = NFSRuntimeMediator(
         config=cfg,
         rng=rng,
         cpu_jitter_ms=fault.get("cpu_jitter_ms", 0.0),
         tier2_slowdown_prob=fault.get("tier2_slowdown_prob", 0.0),
         tier2_slowdown_ms=fault.get("tier2_slowdown_ms", 40.0),
+        crypto_checker=crypto,
     )
     tool_stub = ToolExecutionStub()
     workload = generate_workload(scn["num_requests"], rng)
@@ -50,7 +53,7 @@ def run_scenario(scn: Dict[str, Any]) -> Dict[str, Any]:
             decision_token=trace.decision_token,
         )
 
-    return build_nfs07_evidence_bundle(scn["name"], traces, tool_stub)
+    return build_nfs07_evidence_bundle(scn["name"], traces, tool_stub, crypto_checker=crypto)
 
 
 def main() -> None:
