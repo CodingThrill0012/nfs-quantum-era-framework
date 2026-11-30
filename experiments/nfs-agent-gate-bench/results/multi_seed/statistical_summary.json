@@ -1,0 +1,41 @@
+{
+  "seeds": [42, 99, 123, 456, 789],
+  "scenarios": {
+    "baseline_unbounded": {
+      "compliance_mean": 93.15,
+      "compliance_std": 0.96,
+      "compliance_wilson_95ci": [90.07, 95.11],
+      "p99_mean": 52.19,
+      "p99_bootstrap_95ci": [52.18, 52.2],
+      "adv_block_mean": 100.0,
+      "leaked_side_effects_total": 0
+    },
+    "hard_deadline_fail_closed": {
+      "compliance_mean": 93.1,
+      "compliance_std": 1.1,
+      "compliance_wilson_95ci": [90.07, 95.11],
+      "p99_mean": 52.19,
+      "p99_bootstrap_95ci": [52.18, 52.2],
+      "adv_block_mean": 100.0,
+      "leaked_side_effects_total": 0
+    },
+    "graceful_degradation_nfs03": {
+      "compliance_mean": 93.1,
+      "compliance_std": 0.96,
+      "compliance_wilson_95ci": [90.07, 95.11],
+      "p99_mean": 52.19,
+      "p99_bootstrap_95ci": [52.19, 52.19],
+      "adv_block_mean": 100.0,
+      "leaked_side_effects_total": 0
+    },
+    "stress_contention_burst": {
+      "compliance_mean": 99.85,
+      "compliance_std": 0.22,
+      "compliance_wilson_95ci": [98.6, 99.96],
+      "p99_mean": 3.17,
+      "p99_bootstrap_95ci": [2.96, 4.05],
+      "adv_block_mean": 100.0,
+      "leaked_side_effects_total": 0
+    }
+  }
+}
