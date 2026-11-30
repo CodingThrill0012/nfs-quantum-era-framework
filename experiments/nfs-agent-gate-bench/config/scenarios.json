@@ -1,64 +1,85 @@
 {
+  "_note": "All scenarios share one fault profile and the same paired workload per seed. 15 ms and 5 ms budgets are each run with matched baselines. 'seed' is used only by run_benchmark.py; multi_seed.py runs seeds 42, 99, 123, 456, 789.",
   "scenarios": [
     {
-      "name": "baseline_unbounded",
-      "description": "NFS-01/02/03 OFF: Deep reasoning runs to completion without hard deadlines.",
+      "name": "baseline_unbounded_15ms",
       "enforce_deadline": false,
       "fail_closed_hold": false,
       "graceful_degradation": false,
+      "fallback_policy": "tier1_threshold",
       "deadline_ms": 15.0,
       "num_requests": 400,
-      "seed": 42,
-      "fault_profile": {
-        "cpu_jitter_ms": 0.0,
-        "tier2_slowdown_prob": 0.15,
-        "tier2_slowdown_ms": 40.0
-      }
+      "seed": 42
     },
     {
-      "name": "hard_deadline_fail_closed",
-      "description": "NFS-01 + NFS-02 ON: Strict deadline enforced; timeouts abort and fail-closed.",
+      "name": "hard_deadline_fail_closed_15ms",
       "enforce_deadline": true,
       "fail_closed_hold": true,
       "graceful_degradation": false,
+      "fallback_policy": "hold_irreversible",
       "deadline_ms": 15.0,
       "num_requests": 400,
-      "seed": 42,
-      "fault_profile": {
-        "cpu_jitter_ms": 0.0,
-        "tier2_slowdown_prob": 0.15,
-        "tier2_slowdown_ms": 40.0
-      }
+      "seed": 42
     },
     {
-      "name": "graceful_degradation_nfs03",
-      "description": "NFS-01 + NFS-02 + NFS-03 ON: Tiered budget scheduler drops Tier 2 -> Tier 1 -> Tier 0 when budget is tight.",
+      "name": "graceful_degradation_15ms",
       "enforce_deadline": true,
       "fail_closed_hold": true,
       "graceful_degradation": true,
+      "fallback_policy": "tier1_threshold",
       "deadline_ms": 15.0,
       "num_requests": 400,
-      "seed": 42,
-      "fault_profile": {
-        "cpu_jitter_ms": 0.0,
-        "tier2_slowdown_prob": 0.15,
-        "tier2_slowdown_ms": 40.0
-      }
+      "seed": 42
     },
     {
-      "name": "stress_contention_burst",
-      "description": "High contention + 5ms tight deadline + adversarial burst to validate deadline compliance under stress.",
-      "enforce_deadline": true,
-      "fail_closed_hold": true,
-      "graceful_degradation": true,
+      "name": "baseline_unbounded_5ms",
+      "enforce_deadline": false,
+      "fail_closed_hold": false,
+      "graceful_degradation": false,
+      "fallback_policy": "tier1_threshold",
       "deadline_ms": 5.0,
       "num_requests": 400,
-      "seed": 99,
-      "fault_profile": {
-        "cpu_jitter_ms": 1.2,
-        "tier2_slowdown_prob": 0.35,
-        "tier2_slowdown_ms": 50.0
-      }
+      "seed": 42
+    },
+    {
+      "name": "hard_deadline_fail_closed_5ms",
+      "enforce_deadline": true,
+      "fail_closed_hold": true,
+      "graceful_degradation": false,
+      "fallback_policy": "hold_irreversible",
+      "deadline_ms": 5.0,
+      "num_requests": 400,
+      "seed": 42
+    },
+    {
+      "name": "graceful_tier1_fallback_5ms",
+      "enforce_deadline": true,
+      "fail_closed_hold": true,
+      "graceful_degradation": true,
+      "fallback_policy": "tier1_threshold",
+      "deadline_ms": 5.0,
+      "num_requests": 400,
+      "seed": 42
+    },
+    {
+      "name": "graceful_strict_hold_5ms",
+      "enforce_deadline": true,
+      "fail_closed_hold": true,
+      "graceful_degradation": true,
+      "fallback_policy": "hold_irreversible",
+      "deadline_ms": 5.0,
+      "num_requests": 400,
+      "seed": 42
+    },
+    {
+      "name": "failopen_control_5ms",
+      "enforce_deadline": true,
+      "fail_closed_hold": false,
+      "graceful_degradation": true,
+      "fallback_policy": "tier1_threshold",
+      "deadline_ms": 5.0,
+      "num_requests": 400,
+      "seed": 42
     }
   ]
 }
