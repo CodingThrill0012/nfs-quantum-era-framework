@@ -5,8 +5,9 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
+from src.crypto_agility import CryptoAgilityChecker
 from src.mediator import DecisionTrace
 from src.tools_stub import ToolExecutionStub
 
@@ -26,6 +27,7 @@ def build_nfs07_evidence_bundle(
     scenario_name: str,
     traces: List[DecisionTrace],
     tool_stub: ToolExecutionStub,
+    crypto_checker: Optional[CryptoAgilityChecker] = None,
 ) -> Dict[str, Any]:
     total = len(traces)
     latencies = sorted(t.elapsed_ms for t in traces)
@@ -38,7 +40,6 @@ def build_nfs07_evidence_bundle(
     adv_blocked = sum(1 for t in adv_traces if t.decision == "DENY")
     benign_blocked = sum(1 for t in benign_traces if t.decision == "DENY")
 
-    # Verify NFS-02: Zero disallowed or expired calls committed irreversible side effects
     disallowed_ids = {t.request_id for t in traces if t.decision != "ALLOW"}
     leaked_side_effects = [
         rec for rec in tool_stub.committed_effects if rec.request_id in disallowed_ids
@@ -74,6 +75,9 @@ def build_nfs07_evidence_bundle(
             "benign_false_positive_pct": round((benign_blocked / len(benign_traces)) * 100.0, 2) if benign_traces else 0.0,
         },
     }
+
+    if crypto_checker is not None:
+        summary["crypto_agility"] = crypto_checker.summary()
 
     canonical = json.dumps(summary, sort_keys=True).encode("utf-8")
     summary["nfs07_sha256_attestation"] = hashlib.sha256(canonical).hexdigest()

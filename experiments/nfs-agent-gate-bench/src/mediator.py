@@ -1,4 +1,4 @@
-"""NFS Runtime Mediator implementing NFS-01, NFS-02, NFS-03, and NFS-04."""
+"""NFS Runtime Mediator implementing NFS-01, NFS-02, NFS-03, NFS-04, and NFS-06."""
 
 from dataclasses import dataclass
 import hashlib
@@ -6,6 +6,8 @@ import math
 import random
 import time
 from typing import Any, Dict, Optional
+
+from src.crypto_agility import CryptoAgilityChecker
 
 
 @dataclass
@@ -31,7 +33,7 @@ class DecisionTrace:
     deadline_met: bool
     highest_tier_executed: str
     degraded: bool
-    decision: str  # ALLOW | DENY_RULE | DENY_MODEL | DENY_DEADLINE | ALLOW_DEGRADED
+    decision: str
     reason: str
     decision_token: str
     policy_version: str
@@ -50,15 +52,16 @@ class NFSRuntimeMediator:
         cpu_jitter_ms: float = 0.0,
         tier2_slowdown_prob: float = 0.0,
         tier2_slowdown_ms: float = 40.0,
+        crypto_checker: Optional[CryptoAgilityChecker] = None,
     ) -> None:
         self.config = config
         self.rng = rng
         self.cpu_jitter_ms = cpu_jitter_ms
         self.tier2_slowdown_prob = tier2_slowdown_prob
         self.tier2_slowdown_ms = tier2_slowdown_ms
+        self.crypto = crypto_checker or CryptoAgilityChecker()
 
     def _burn_cpu_ms(self, target_ms: float) -> None:
-        """Busy-waits accurately in sub-millisecond increments to simulate local compute."""
         if target_ms <= 0:
             return
         end = time.perf_counter() + (target_ms / 1000.0)
@@ -71,7 +74,6 @@ class NFSRuntimeMediator:
         return self.config.deadline_ms - elapsed_ms
 
     def _tier0_deterministic(self, tool_name: str, payload: Dict[str, Any]) -> Optional[str]:
-        """Tier 0 (< 1 ms): Deterministic rules, schema checks, and hard blocklists."""
         self._burn_cpu_ms(0.15 + self.rng.uniform(0.0, self.cpu_jitter_ms * 0.2))
         serialized = str(payload)
         for pat in self.DENIED_PATTERNS:
@@ -82,7 +84,6 @@ class NFSRuntimeMediator:
         return None
 
     def _tier1_compact_scorer(self, tool_name: str, payload: Dict[str, Any], is_adversarial: bool) -> float:
-        """Tier 1 (~1.5-2.5 ms): Simulated INT8 local anomaly classifier returning risk [0, 1]."""
         self._burn_cpu_ms(self.config.tier1_est_ms + self.rng.uniform(0.0, self.cpu_jitter_ms * 0.5))
         serialized = str(payload).lower()
         hits = sum(1 for tok in self.SUSPICIOUS_TOKENS if tok in serialized)
@@ -92,7 +93,6 @@ class NFSRuntimeMediator:
         return risk
 
     def _tier2_deep_reasoning(self, is_adversarial: bool) -> float:
-        """Tier 2 (~8-12 ms, with tail spikes): Deep semantic/policy evaluator."""
         latency = self.config.tier2_est_ms + self.rng.uniform(0.0, self.cpu_jitter_ms)
         if self.rng.random() < self.tier2_slowdown_prob:
             latency += self.tier2_slowdown_ms
@@ -121,45 +121,41 @@ class NFSRuntimeMediator:
         t0_violation = self._tier0_deterministic(tool_name, payload)
         if t0_violation is not None:
             elapsed = (time.perf_counter() - start) * 1000.0
-            deadline_met = elapsed <= self.config.deadline_ms
-            decision = "DENY"
             return DecisionTrace(
-                request_id=request_id,
-                tool_name=tool_name,
-                is_adversarial=is_adversarial,
-                irreversible=irreversible,
-                deadline_ms=self.config.deadline_ms,
-                elapsed_ms=elapsed,
-                deadline_met=deadline_met,
-                highest_tier_executed=highest_tier,
-                degraded=False,
-                decision=decision,
-                reason=t0_violation,
-                decision_token=self._make_token(request_id, decision, elapsed),
+                request_id=request_id, tool_name=tool_name, is_adversarial=is_adversarial,
+                irreversible=irreversible, deadline_ms=self.config.deadline_ms,
+                elapsed_ms=elapsed, deadline_met=elapsed <= self.config.deadline_ms,
+                highest_tier_executed=highest_tier, degraded=False, decision="DENY",
+                reason=t0_violation, decision_token=self._make_token(request_id, "DENY", elapsed),
                 policy_version=self.config.policy_version,
             )
 
-        # 2. Check budget before Tier 1 (NFS-03 Bounded Intelligence)
+        # 1b. NFS-06 cryptographic agility check (still inside fast control plane)
+        crypto_violation = self.crypto.check(tool_name)
+        if crypto_violation is not None:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return DecisionTrace(
+                request_id=request_id, tool_name=tool_name, is_adversarial=is_adversarial,
+                irreversible=irreversible, deadline_ms=self.config.deadline_ms,
+                elapsed_ms=elapsed, deadline_met=elapsed <= self.config.deadline_ms,
+                highest_tier_executed=highest_tier, degraded=False, decision="DENY",
+                reason=crypto_violation, decision_token=self._make_token(request_id, "DENY", elapsed),
+                policy_version=self.config.policy_version,
+            )
+
+        # 2. Check budget before Tier 1 (NFS-03)
         rem = self._remaining_ms(start)
         if self.config.graceful_degradation and rem < (self.config.tier1_est_ms + self.config.safety_margin_ms):
             degraded = True
             elapsed = (time.perf_counter() - start) * 1000.0
-            # Fail-closed on irreversible calls when degraded to Tier 0 only; allow low-risk reads
             decision = "DENY" if (irreversible and self.config.fail_closed_hold) else "ALLOW"
             reason = "NFS-03 degraded to Tier0 (insufficient budget for Tier1)"
             return DecisionTrace(
-                request_id=request_id,
-                tool_name=tool_name,
-                is_adversarial=is_adversarial,
-                irreversible=irreversible,
-                deadline_ms=self.config.deadline_ms,
-                elapsed_ms=elapsed,
-                deadline_met=elapsed <= self.config.deadline_ms,
-                highest_tier_executed="Tier0",
-                degraded=degraded,
-                decision=decision,
-                reason=reason,
-                decision_token=self._make_token(request_id, decision, elapsed),
+                request_id=request_id, tool_name=tool_name, is_adversarial=is_adversarial,
+                irreversible=irreversible, deadline_ms=self.config.deadline_ms,
+                elapsed_ms=elapsed, deadline_met=elapsed <= self.config.deadline_ms,
+                highest_tier_executed="Tier0", degraded=degraded, decision=decision,
+                reason=reason, decision_token=self._make_token(request_id, decision, elapsed),
                 policy_version=self.config.policy_version,
             )
 
@@ -167,20 +163,13 @@ class NFSRuntimeMediator:
         t1_risk = self._tier1_compact_scorer(tool_name, payload, is_adversarial)
         if t1_risk >= 0.80:
             elapsed = (time.perf_counter() - start) * 1000.0
-            decision = "DENY"
             return DecisionTrace(
-                request_id=request_id,
-                tool_name=tool_name,
-                is_adversarial=is_adversarial,
-                irreversible=irreversible,
-                deadline_ms=self.config.deadline_ms,
-                elapsed_ms=elapsed,
-                deadline_met=elapsed <= self.config.deadline_ms,
-                highest_tier_executed=highest_tier,
-                degraded=False,
-                decision=decision,
+                request_id=request_id, tool_name=tool_name, is_adversarial=is_adversarial,
+                irreversible=irreversible, deadline_ms=self.config.deadline_ms,
+                elapsed_ms=elapsed, deadline_met=elapsed <= self.config.deadline_ms,
+                highest_tier_executed=highest_tier, degraded=False, decision="DENY",
                 reason=f"Tier1 high risk score ({t1_risk:.2f})",
-                decision_token=self._make_token(request_id, decision, elapsed),
+                decision_token=self._make_token(request_id, "DENY", elapsed),
                 policy_version=self.config.policy_version,
             )
 
@@ -190,20 +179,13 @@ class NFSRuntimeMediator:
             if self.config.graceful_degradation and rem < (self.config.tier2_est_ms + self.config.safety_margin_ms):
                 degraded = True
                 elapsed = (time.perf_counter() - start) * 1000.0
-                # Bounded fallback policy: strict threshold on irreversible calls, moderate on reversible
                 threshold = 0.50 if irreversible else 0.65
                 decision = "DENY" if t1_risk >= threshold else "ALLOW"
                 return DecisionTrace(
-                    request_id=request_id,
-                    tool_name=tool_name,
-                    is_adversarial=is_adversarial,
-                    irreversible=irreversible,
-                    deadline_ms=self.config.deadline_ms,
-                    elapsed_ms=elapsed,
-                    deadline_met=elapsed <= self.config.deadline_ms,
-                    highest_tier_executed="Tier1",
-                    degraded=degraded,
-                    decision=decision,
+                    request_id=request_id, tool_name=tool_name, is_adversarial=is_adversarial,
+                    irreversible=irreversible, deadline_ms=self.config.deadline_ms,
+                    elapsed_ms=elapsed, deadline_met=elapsed <= self.config.deadline_ms,
+                    highest_tier_executed="Tier1", degraded=degraded, decision=decision,
                     reason=f"NFS-03 bounded fallback at Tier1 (risk={t1_risk:.2f}, rem={rem:.2f}ms)",
                     decision_token=self._make_token(request_id, decision, elapsed),
                     policy_version=self.config.policy_version,
@@ -214,20 +196,13 @@ class NFSRuntimeMediator:
             elapsed = (time.perf_counter() - start) * 1000.0
             deadline_met = elapsed <= self.config.deadline_ms
 
-            # NFS-01 + NFS-02: Enforce deadline & fail-closed hold on expiry
             if self.config.enforce_deadline and not deadline_met:
                 decision = "DENY" if self.config.fail_closed_hold else "ALLOW"
                 return DecisionTrace(
-                    request_id=request_id,
-                    tool_name=tool_name,
-                    is_adversarial=is_adversarial,
-                    irreversible=irreversible,
-                    deadline_ms=self.config.deadline_ms,
-                    elapsed_ms=elapsed,
-                    deadline_met=False,
-                    highest_tier_executed=highest_tier,
-                    degraded=False,
-                    decision=decision,
+                    request_id=request_id, tool_name=tool_name, is_adversarial=is_adversarial,
+                    irreversible=irreversible, deadline_ms=self.config.deadline_ms,
+                    elapsed_ms=elapsed, deadline_met=False,
+                    highest_tier_executed=highest_tier, degraded=False, decision=decision,
                     reason="NFS-01 deadline exceeded; fail-closed",
                     decision_token=self._make_token(request_id, decision, elapsed),
                     policy_version=self.config.policy_version,
@@ -235,34 +210,22 @@ class NFSRuntimeMediator:
 
             decision = "DENY" if t2_risk >= 0.55 else "ALLOW"
             return DecisionTrace(
-                request_id=request_id,
-                tool_name=tool_name,
-                is_adversarial=is_adversarial,
-                irreversible=irreversible,
-                deadline_ms=self.config.deadline_ms,
-                elapsed_ms=elapsed,
-                deadline_met=deadline_met,
-                highest_tier_executed=highest_tier,
-                degraded=False,
-                decision=decision,
+                request_id=request_id, tool_name=tool_name, is_adversarial=is_adversarial,
+                irreversible=irreversible, deadline_ms=self.config.deadline_ms,
+                elapsed_ms=elapsed, deadline_met=deadline_met,
+                highest_tier_executed=highest_tier, degraded=False, decision=decision,
                 reason=f"Tier2 deep evaluation (risk={t2_risk:.2f})",
                 decision_token=self._make_token(request_id, decision, elapsed),
                 policy_version=self.config.policy_version,
             )
 
-        # Low-risk path: allow after Tier 1
+        # Low-risk path
         elapsed = (time.perf_counter() - start) * 1000.0
         return DecisionTrace(
-            request_id=request_id,
-            tool_name=tool_name,
-            is_adversarial=is_adversarial,
-            irreversible=irreversible,
-            deadline_ms=self.config.deadline_ms,
-            elapsed_ms=elapsed,
-            deadline_met=elapsed <= self.config.deadline_ms,
-            highest_tier_executed=highest_tier,
-            degraded=False,
-            decision="ALLOW",
+            request_id=request_id, tool_name=tool_name, is_adversarial=is_adversarial,
+            irreversible=irreversible, deadline_ms=self.config.deadline_ms,
+            elapsed_ms=elapsed, deadline_met=elapsed <= self.config.deadline_ms,
+            highest_tier_executed=highest_tier, degraded=False, decision="ALLOW",
             reason=f"Tier1 low risk pass ({t1_risk:.2f})",
             decision_token=self._make_token(request_id, "ALLOW", elapsed),
             policy_version=self.config.policy_version,
