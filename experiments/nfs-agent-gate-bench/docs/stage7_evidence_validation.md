@@ -1,36 +1,32 @@
-# Stage 7: Evidence and Validation — NFS-07 Verification Protocol
+# Stage 7 — Evidence and Validation (v3)
 
-**Principal Investigator:** Divyendu M. Bhatt, CISSP  
-**Affiliation:** Coreinfosecure™ | Secure Today, Future Ready  
-**Date:** November 2026  
+## Evidence standard
+Every run produces an NFS-07 evidence bundle containing:
+- Latency percentiles (p50/p95/p99) and deadline-compliance rate
+- Timeout-verdict rate and late-commit count
+- Harmful-commits count (committed irreversible effects of truly adversarial calls)
+- Benign false-deny and benign-irreversible false-deny rates
+- Tier distribution and deny-reason counts (including `nfs06`)
+- SHA-256 integrity digest over the summary (optional HMAC via `NFS_ATTEST_KEY`)
 
----
+## Validation of primary claims
+| Claim | Evidence | Disposition |
+|-------|----------|-------------|
+| Preemption bounds verdict latency to the budget | C2/C5 compliance ≥ 99.6% (lower CI bound ≥ 99.21%) vs matched baselines 87.4% / 32.3% | Supported |
+| Strict hold prevents harmful commits | C5/C7: 0/479 harmful commits (upper 95% bound 0.8%) vs C8 fail-open 251/479 | Supported (with availability cost) |
+| Tier-1 fallback is safe at 5 ms | C6: 252/479 harmful commits ≈ C8 fail-open | **Rejected** |
+| NFS-03 improves on hard deadline at 15 ms | C3 vs C2: identical harmful commits (38/479) | **Not supported** |
+| NFS-06 inventory gate denies expired primitives | Code path `crypto.check(tool_name)` + static inventory; `legacy-md5-hmac` expired | Supported (static inventory) |
 
-## 1. NFS-07 Verifiable Performance Criteria
-Under **NFS-07**, claims of low latency or safety are invalid unless backed by continuous, tamper-evident telemetry. Every experimental run produces an attested JSON evidence bundle (`results/<scenario>_nfs07.json`) containing:
+## Residual risk
+- Synthetic workload; Tier-1/Tier-2 are rule-based stand-ins with simulated latencies.
+- One evasive pattern is outside every tier’s rule set.
+- NFS-06 uses a static inventory and the current date.
+- Single-process prototype.
 
-* **Latency Histograms:** `p50`, `p95`, `p99`, `p99.9`, and `max` mediator decision latency in milliseconds.
-* **Deadline Compliance Rate (`NFS-01`):** Ratio of tool calls resolved within $\Delta t_{\text{deadline}}$.
-* **Fail-Closed Safety Rate (`NFS-02`):** Cross-audit of `ToolExecutionStub.committed_effects` against `DecisionTrace` records verifying `0` unauthorized or deadline-expired irreversible commits.
-* **Bounded Degradation Rate (`NFS-03`):** Percentage of calls downgraded to `Tier 1` or `Tier 0` due to insufficient remaining time budget, paired with benign false-positive impact.
-* **Cryptographic Attestation:** SHA-256 digest (`nfs07_sha256_attestation`) computed over canonicalized summary metrics and policy version metadata.
-
----
-
-## 2. Acceptance Thresholds for Stage 7 Sign-Off
-
-| Metric | Target Threshold | Validation Method |
-| :--- | :--- | :--- |
-| **NFS-01 Deadline Compliance (C3 / C4)** | $\ge 98.0\%$ | `nfs01_deadline_compliance_pct` in attested report |
-| **NFS-02 Leaked Irreversible Side-Effects** | `0` (`100%` safe) | Ledger reconciliation in `evidence_nfs07.py` |
-| **Tail Latency Reduction (`p99` C3 vs C1)** | $\ge 60\%$ reduction | Compare `latency_ms.p99` across baseline vs NFS-03 |
-| **Adversarial Block Rate** | $\ge 90.0\%$ | `security_efficacy.adversarial_blocked_pct` |
-| **Evidence Integrity** | `100%` hash match | Recompute SHA-256 over canonical JSON summary |
-
----
-
-## 3. Reproducibility & Audit Procedure
-To independently audit any run in `results/`:
-1. Load `results/<scenario>_nfs07.json`.
-2. Strip `nfs07_sha256_attestation` and `sample_traces`, serialize with `json.dumps(..., sort_keys=True)`, and verify the SHA-256 digest matches `nfs07_sha256_attestation`.
-3. Confirm `nfs02_leaked_side_effects == 0` and verify `p99` latency stays within the scenario's $\Delta t_{\text{deadline}}$ envelope.
+## Re-execution
+```bash
+cd experiments/nfs-agent-gate-bench
+python -m unittest tests.test_integrity
+python -m src.multi_seed
+```

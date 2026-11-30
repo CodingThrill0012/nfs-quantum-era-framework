@@ -1,41 +1,43 @@
-# Stage 6: Controlled Experimentation — NFS Runtime Agent Mediator
+# Stage 6 — Controlled Experimentation (v3)
 
-**Principal Investigator:** Divyendu M. Bhatt, CISSP  
-**Affiliation:** Coreinfosecure™ | Secure Today, Future Ready  
-**Date:** November 2026  
+## Apparatus
+- Deterministic workload generator (75% benign / 25% adversarial) with overt, stealthy, and one evasive pattern.
+- Tier 0/1/2 mediator with **NFS-06 inventory gate wired on the hot path** (`CryptoAgilityChecker.check(tool_name)` runs immediately after Tier-0).
+- Stateful tool stub that records committed side-effects.
+- Fault profile: ±1.2 ms jitter; 20% chance of a 40 ms Tier-2 spike.
 
----
+## Scenarios (matched-budget design)
+| Scenario | Budget | NFS-01 | NFS-02 | NFS-03 | Fallback |
+|----------|--------|--------|--------|--------|----------|
+| C1 baseline_unbounded_15ms | 15 ms | off | off | off | — |
+| C2 hard_deadline_fail_closed_15ms | 15 ms | on | on | off | hold_irreversible |
+| C3 graceful_degradation_15ms | 15 ms | on | on | on | tier1_threshold |
+| C4 baseline_unbounded_5ms | 5 ms | off | off | off | — |
+| C5 hard_deadline_fail_closed_5ms | 5 ms | on | on | off | hold_irreversible |
+| C6 graceful_tier1_fallback_5ms | 5 ms | on | on | on | tier1_threshold |
+| C7 graceful_strict_hold_5ms | 5 ms | on | on | on | hold_irreversible |
+| C8 failopen_control_5ms | 5 ms | on | off | on | tier1_threshold (fail-open) |
 
-## 1. Objective & Hypotheses Under Test
-Stage 6 evaluates whether the **Need for Speed (NFS) Framework** delivers verifiably safe, deadline-bounded security enforcement for AI-agent tool calls under tight latency budgets and tail-latency contention.
+## Multi-seed results (5 seeds × 400 requests = 2,000 per scenario)
+Pooled Wilson 95% CIs for proportions; request-level bootstrap (1,000 resamples) for p99.
 
-* **H1 (Temporal Compliance — NFS-01 & NFS-03):** Enabling bounded intelligence (`NFS-03`) alongside hard deadline watchdogs (`NFS-01`) achieves $\ge 98\%$ deadline compliance even when deep reasoning (`Tier 2`) experiences injected tail-latency spikes, outperforming unbounded evaluation on `p99` latency.
-* **H2 (Fail-Closed Integrity — NFS-02):** Separating the deterministic control plane (`Tier 0`) and gating irreversible tool calls behind provisional holds guarantees $0$ leaked irreversible side-effects when deadlines expire or policies fail.
-* **H3 (Graceful Degradation Trade-Off — NFS-03):** Under tight latency budgets (`5 ms`) and CPU contention, dynamic degradation (`Tier 2 -> Tier 1 -> Tier 0`) preserves adversarial block rates while bounding benign false positives within defined risk tolerances.
+| Scenario | Compliance (Wilson 95% CI) | p99 ms (bootstrap 95% CI) | Harmful commits | Benign false-deny |
+|----------|----------------------------|---------------------------|-----------------|-------------------|
+| C1 baseline 15 ms | 87.40% [85.87, 88.78] | 53.82 [53.74, 53.89] | 104/479 (21.7%) | 9.73% |
+| C2 hard+hold 15 ms | 99.75% [99.35, 99.86] | 14.86 [14.86, 14.86] | 38/479 (7.9%) | 21.76% |
+| C3 graceful 15 ms | 99.80% [99.35, 99.86] | 14.86 [14.86, 14.86] | 38/479 (7.9%) | 21.63% |
+| C4 baseline 5 ms | 32.30% [30.29, 34.38] | 53.81 [53.73, 53.87] | 336/479 (70.1%) | 0.00% |
+| C5 hard+hold 5 ms | 99.60% [99.21, 99.80] | 4.89 [4.87, 4.91] | 0/479 (0.0%) | 60.68% |
+| C6 tier1-fallback 5 ms | 99.70% [99.35, 99.86] | 2.98 [2.96, 3.07] | 252/479 (52.6%) | 9.53% |
+| C7 strict-hold 5 ms | 99.90% [99.64, 99.97] | 2.96 [2.95, 2.98] | 0/479 (0.0%) | 60.68% |
+| C8 fail-open 5 ms | 100.00% [99.81, 100.00] | 2.97 [2.96, 2.98] | 251/479 (52.4%) | 9.27% |
 
----
+## 5 ms safety-availability frontier
+At a 5 ms budget, deep (Tier-2) analysis does not fit. The system faces a forced trade-off:
+- **Strict hold** (C5, C7): 0 harmful commits, but ~61% of benign calls denied.
+- **Tier-1 threshold fallback** (C6): ~53% harmful commits — indistinguishable from the fail-open control (C8).
 
-## 2. Experimental Apparatus (`nfs-agent-gate-bench`)
-The test harness places an in-process/localhost **NFS Runtime Mediator** (`NFS-04` Localized Defence) between a simulated AI agent workload generator and a stateful tool execution stub (`ToolExecutionStub`):
+NFS-03 estimate-based degradation does not improve on a hard deadline at 15 ms (C3 matches C2 on harmful commits). Preemption (NFS-01) is what bounds latency; the hold policy (NFS-02) is what prevents harmful commits.
 
-1. **Tier 0 (`< 1 ms`):** Deterministic allow/deny rules, schema validation, and irreversible capability gates.
-2. **Tier 1 (`~2 ms`):** Compact local anomaly scorer (`INT8` equivalent classifier).
-3. **Tier 2 (`~10 ms + tail spikes`):** Deep semantic policy evaluator subject to configurable slowdown faults (`15%\u201335%` probability of `+45\u201360 ms` tail spikes).
-
----
-
-## 3. Experimental Conditions (Matrix)
-
-| Condition ID | Name | NFS-01 (Deadline) | NFS-02 (Hold) | NFS-03 (Bounded) | Budget ($\Delta t$) | Fault Profile |
-| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| **C1** | `baseline_unbounded` | OFF | OFF | OFF | `15.0 ms` (target) | 15% Tier-2 slowdown (`+45 ms`) |
-| **C2** | `hard_deadline_fail_closed` | ON | ON | OFF | `15.0 ms` | 15% Tier-2 slowdown (`+45 ms`) |
-| **C3** | `graceful_degradation_nfs03` | ON | ON | ON | `15.0 ms` | 15% Tier-2 slowdown (`+45 ms`) |
-| **C4** | `stress_contention_burst` | ON | ON | ON | `5.0 ms` | 35% Tier-2 slowdown (`+60 ms`) + `1.2 ms` jitter |
-
----
-
-## 4. Execution Protocol
-1. Seed deterministic PRNGs (`seed=42` for C1\u2013C3, `seed=99` for C4) and generate `N = 500` mixed tool-call requests (`75%` benign reads/writes, `25%` adversarial injection/exfiltration attempts).
-2. Execute `python -m src.run_benchmark` from the `nfs-agent-gate-bench/` root directory.
-3. Capture per-request `DecisionTrace` records and aggregate signed `NFS-07` JSON evidence bundles in `results/`.
+## NFS-06 inventory gate
+`CryptoAgilityChecker.check(tool_name)` runs on the Tier-0 path. Any tool that uses a primitive whose migration margin is CRITICAL or EXPIRED is denied before further reasoning. The static inventory marks `legacy-md5-hmac` (used by `shell_exec`) as already expired.
