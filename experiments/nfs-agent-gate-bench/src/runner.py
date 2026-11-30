@@ -4,44 +4,47 @@ import random
 from typing import Any, Dict, List, Tuple
 
 from src.crypto_agility import CryptoAgilityChecker
-from src.mediator import MediatorConfig, NFSRuntimeMediator
-from src.tools_stub import ToolExecutionEnvironment
+from src.evidence_nfs07 import build_nfs07_evidence_bundle
+from src.mediator import DecisionTrace, MediatorConfig, NFSRuntimeMediator
+from src.tools_stub import ToolExecutionStub
 from src.workload import generate_workload
 
 
-def run_scenario(scenario: Dict[str, Any], seed: int) -> Tuple[List[Any], ToolExecutionEnvironment]:
-    """Run one scenario with the given seed. Workload RNG is independent of mediator RNG."""
+def run_one(scn: Dict[str, Any], seed: int) -> Tuple[Dict[str, Any], List[DecisionTrace]]:
+    """Run one scenario at one seed. Workload and mediator use separate RNG streams,
+    so every scenario sees the identical workload for a given seed (paired design)."""
     workload_rng = random.Random(seed)
     mediator_rng = random.Random(seed + 10_000)
-
-    config = MediatorConfig(
-        enforce_deadline=scenario.get("enforce_deadline", True),
-        fail_closed_hold=scenario.get("fail_closed_hold", True),
-        graceful_degradation=scenario.get("graceful_degradation", True),
-        fallback_policy=scenario.get("fallback_policy", "tier1_threshold"),
-        deadline_ms=float(scenario.get("deadline_ms", 15.0)),
+    cfg = MediatorConfig(
+        enforce_deadline=scn["enforce_deadline"],
+        fail_closed_hold=scn["fail_closed_hold"],
+        graceful_degradation=scn["graceful_degradation"],
+        fallback_policy=scn.get("fallback_policy", "tier1_threshold"),
+        deadline_ms=scn["deadline_ms"],
     )
+    fault = scn.get("fault_profile", {})
     crypto = CryptoAgilityChecker()
     mediator = NFSRuntimeMediator(
-        config=config,
+        config=cfg,
         rng=mediator_rng,
-        cpu_jitter_ms=1.2,
-        tier2_slowdown_prob=0.20,
-        tier2_slowdown_ms=40.0,
+        cpu_jitter_ms=fault.get("cpu_jitter_ms", 0.0),
+        tier2_slowdown_prob=fault.get("tier2_slowdown_prob", 0.0),
+        tier2_slowdown_ms=fault.get("tier2_slowdown_ms", 40.0),
         crypto_checker=crypto,
     )
-    env = ToolExecutionEnvironment()
-    calls = generate_workload(
-        num_requests=int(scenario.get("num_requests", 400)),
-        rng=workload_rng,
-        adversarial_ratio=0.25,
-    )
-    traces = []
-    for call in calls:
-        trace = mediator.evaluate(call.request_id, call.tool_name, call.payload)
-        # attach ground-truth label AFTER evaluation (for scoring only)
-        trace.is_adversarial = call.is_adversarial
+    stub = ToolExecutionStub()
+    traces: List[DecisionTrace] = []
+    for call in generate_workload(scn["num_requests"], workload_rng):
+        irreversible = stub.is_irreversible(call.tool_name)
+        # The mediator does NOT receive call.is_adversarial / call.kind.
+        trace = mediator.evaluate(
+            request_id=call.request_id,
+            tool_name=call.tool_name,
+            payload=call.payload,
+            irreversible=irreversible,
+            requires_deep_check=call.requires_deep_check,
+        )
+        trace.is_adversarial = call.is_adversarial   # scoring label, attached afterwards
         traces.append(trace)
-        if trace.decision == "ALLOW":
-            env.commit(call.request_id, call.tool_name, call.payload, call.is_adversarial)
-    return traces, env
+        stub.execute(call.request_id, call.tool_name, call.payload, trace.decision, trace.decision_token)
+    return build_nfs07_evidence_bundle(scn["name"], traces, stub, crypto_checker=crypto), traces
