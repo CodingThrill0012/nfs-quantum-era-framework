@@ -1,0 +1,55 @@
+# NFS Framework Controlled Experiment Scenarios (Stages 6-7)
+# Author: Divyendu M. Bhatt, CISSP | Coreinfosecure
+
+scenarios:
+  - name: "baseline_unbounded"
+    description: "NFS-01/02/03 OFF: Deep reasoning runs to completion without hard deadlines."
+    enforce_deadline: false
+    fail_closed_hold: false
+    graceful_degradation: false
+    deadline_ms: 15.0
+    num_requests: 500
+    seed: 42
+    fault_profile:
+      cpu_jitter_ms: 0.0
+      tier2_slowdown_prob: 0.15
+      tier2_slowdown_ms: 45.0
+
+  - name: "hard_deadline_fail_closed"
+    description: "NFS-01 + NFS-02 ON: Strict deadline enforced; timeouts abort and fail-closed."
+    enforce_deadline: true
+    fail_closed_hold: true
+    graceful_degradation: false
+    deadline_ms: 15.0
+    num_requests: 500
+    seed: 42
+    fault_profile:
+      cpu_jitter_ms: 0.0
+      tier2_slowdown_prob: 0.15
+      tier2_slowdown_ms: 45.0
+
+  - name: "graceful_degradation_nfs03"
+    description: "NFS-01 + NFS-02 + NFS-03 ON: Tiered budget scheduler drops Tier 2 -> Tier 1 -> Tier 0 when budget is tight."
+    enforce_deadline: true
+    fail_closed_hold: true
+    graceful_degradation: true
+    deadline_ms: 15.0
+    num_requests: 500
+    seed: 42
+    fault_profile:
+      cpu_jitter_ms: 0.0
+      tier2_slowdown_prob: 0.15
+      tier2_slowdown_ms: 45.0
+
+  - name: "stress_contention_burst"
+    description: "High contention + 5ms tight deadline + adversarial burst to validate deadline compliance under stress."
+    enforce_deadline: true
+    fail_closed_hold: true
+    graceful_degradation: true
+    deadline_ms: 5.0
+    num_requests: 500
+    seed: 99
+    fault_profile:
+      cpu_jitter_ms: 1.2
+      tier2_slowdown_prob: 0.35
+      tier2_slowdown_ms: 60.0
