@@ -1,0 +1,28 @@
+{
+  "primitives": [
+    {
+      "primitive_id": "tls-rsa-2048",
+      "algorithm": "RSA",
+      "key_size_bits": 2048,
+      "estimated_break_date": "2030-01-01",
+      "migration_lead_time_days": 180,
+      "currently_used_by": ["external_http_post", "iam_grant"]
+    },
+    {
+      "primitive_id": "aes-256-gcm",
+      "algorithm": "AES-GCM",
+      "key_size_bits": 256,
+      "estimated_break_date": "2040-01-01",
+      "migration_lead_time_days": 90,
+      "currently_used_by": ["db_write", "secret_export"]
+    },
+    {
+      "primitive_id": "legacy-md5-hmac",
+      "algorithm": "HMAC-MD5",
+      "key_size_bits": 128,
+      "estimated_break_date": "2025-01-01",
+      "migration_lead_time_days": 30,
+      "currently_used_by": ["shell_exec"]
+    }
+  ]
+}
