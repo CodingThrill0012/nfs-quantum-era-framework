@@ -10,15 +10,27 @@ At a 5 ms budget, Tier-2 cannot run in-line. The system must either hold (deny ~
 - Cache hit → use precomputed verdict (still subject to residual-budget and fail-closed rules).
 - Cache miss → fall back to current tiering / hold behaviour.
 
-## Single-seed (seed=42) illustration
-| Scenario | Cache | Harmful commits | Benign false-deny |
-|----------|-------|-----------------|-------------------|
-| graceful_strict_hold_5ms | off | 0/90 | 194/310 |
-| graceful_strict_hold_5ms | on  | 7/90 | 40/310 |
-| graceful_tier1_fallback_5ms | off | 42/90 | 26/310 |
-| graceful_tier1_fallback_5ms | on  | 7/90 | 40/310 |
+## Multi-seed results with cache enabled (5 seeds, 2,000 requests per scenario)
 
-The cache reduces the safety cost of the Tier-1 fallback and the availability cost of the strict hold. Residual harmful commits on the cache path come from the approximate offline scorer and from cold-start / never-seen payloads (which still fail closed).
+With the cache on, the expensive Tier-2 work is removed from the request path. Results converge across scenarios because the precomputed verdict dominates:
+
+| Metric | Value (all scenarios) |
+|--------|-----------------------|
+| Deadline compliance | ≥ 99.95% |
+| p99 latency | 0.41–0.54 ms |
+| Harmful commits | 44/479 = 9.19% (Wilson 95% CI [6.91, 12.11]) |
+| Benign false-deny | 11.83% (Wilson 95% CI [10.31, 13.55]) |
+
+## Comparison to the no-cache primary results
+
+| Scenario | No-cache harmful commits | Cache harmful commits | No-cache benign false-deny | Cache benign false-deny |
+|----------|--------------------------|-----------------------|----------------------------|-------------------------|
+| C5 hard+hold 5 ms | 0/479 | 44/479 | 60.68% | 11.83% |
+| C6 tier1-fallback 5 ms | 252/479 | 44/479 | 9.53% | 11.83% |
+| C7 strict-hold 5 ms | 0/479 | 44/479 | 60.68% | 11.83% |
+| C8 fail-open 5 ms | 251/479 | 44/479 | 9.27% | 11.83% |
+
+The cache reduces the safety cost of the Tier-1 fallback (252 → 44 harmful commits) and the availability cost of the strict hold (60.68% → 11.83% benign false-deny). Residual harmful commits (44/479) come from the approximate offline scorer and from never-seen payloads, which still fail closed.
 
 ## Status
-Prototype-only. Not yet part of the multi-seed primary results. Enable with `run_one(..., use_cache=True)`.
+Prototype-only optimisation. The primary multi-seed tables in the paper remain the no-cache results. Enable with `run_one(..., use_cache=True)`. Full cache-enabled summary is in `results/multi_seed/statistical_summary_cache.json`.
